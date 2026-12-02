@@ -70,6 +70,13 @@ O próprio app detecta o sistema e mostra esse passo a passo.
 | Wake Lock | Mantém a tela acesa enquanto conta, com o app em primeiro plano. |
 | Notificação via Service Worker | Avisa com o app minimizado. Usa `TimestampTrigger` quando existe; senão `setTimeout` no SW (melhor esforço). |
 
+### Notificação fixa com botões
+Depois de permitir notificações (o app pede no primeiro **Iniciar**), fica sempre na barra de notificações:
+- parado: **▶ Iniciar N min** · contando: "Voltar às HH:MM" com **⏸ Pausar / ↺ Resetar** · pausado: **▶ Retomar / ↺ Resetar** · fim: **✅ Parar alarme**.
+Os botões são tratados pelo Service Worker (que guarda uma cópia do estado), então funcionam com o app em segundo plano.
+A notificação mostra o **horário de retorno**, não uma contagem regressiva ao vivo (um SW não consegue atualizar a cada segundo).
+Se você dispensar a notificação durante a contagem, ela reaparece. **iOS:** o Safari não suporta botões nem notificação fixa.
+
 **Limitação real:** sem servidor, nenhum PWA consegue garantir um alerta com o app *totalmente fechado*
 — o iOS e o Android matam o Service Worker. Para 100% de confiabilidade em segundo plano é preciso
 **Web Push** (servidor com chaves VAPID agendando o envio para o horário de fim). O `sw.js` já trata o

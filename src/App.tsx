@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTimer } from './hooks/useTimer';
 import { formatClock, formatTime } from './lib/timer';
-import { notificationPermission, requestNotifications } from './lib/notify';
+import { notificationPermission, requestNotifications, syncState } from './lib/notify';
 import InstallGuide from './components/InstallGuide';
 import AutomationPanel from './components/AutomationPanel';
 
@@ -164,7 +164,14 @@ export default function App() {
 
         <div className="flex justify-center gap-4 pt-1 text-sm font-semibold opacity-80">
           {perm !== 'granted' && perm !== 'unsupported' && perm !== 'denied' && (
-            <button onClick={async () => setPerm(await requestNotifications())} className="underline">
+            <button
+              onClick={async () => {
+                const p = await requestNotifications();
+                setPerm(p);
+                if (p === 'granted') syncState(t.state, true); // desenha a notificação fixa
+              }}
+              className="underline"
+            >
               🔔 Ativar notificações
             </button>
           )}

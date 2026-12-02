@@ -13,7 +13,13 @@ import {
   type TimerState,
 } from '../lib/timer';
 import { startAlarm, stopAlarm, unlockAudio } from '../lib/alarm';
-import { cancelEndNotification, scheduleEndNotification } from '../lib/notify';
+import {
+  notificationPermission,
+  onSWState,
+  requestNotifications,
+  requestStateFromSW,
+  syncState,
+} from '../lib/notify';
 
 export function useTimer() {
   const [minutes, setMinutesState] = useState(loadMinutes);
@@ -22,19 +28,35 @@ export function useTimer() {
   );
   const [now, setNow] = useState(() => Date.now());
   const wakeLock = useRef<WakeLockSentinel | null>(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
-  // Persiste sempre que o estado muda.
-  useEffect(() => saveState(state), [state]);
+  // Persiste e espelha no Service Worker (que mantém a notificação fixa).
+  useEffect(() => {
+    saveState(state);
+    syncState(state);
+  }, [state]);
 
   // Relógio de renderização. A precisão vem do endTime, não deste intervalo.
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 250);
-    const onVis = () => setNow(Date.now());
+    const onVis = () => {
+      setNow(Date.now());
+      if (document.visibilityState === 'visible') requestStateFromSW();
+    };
     document.addEventListener('visibilitychange', onVis);
     return () => {
       clearInterval(id);
       document.removeEventListener('visibilitychange', onVis);
     };
+  }, []);
+
+  // Estado alterado pela notificação (botões) enquanto o app estava em segundo plano:
+  // adota se for mais novo. Também pergunta ao SW ao abrir.
+  useEffect(() => {
+    const off = onSWState((s) => setState((cur) => (s.updatedAt > cur.updatedAt ? s : cur)));
+    requestStateFromSW();
+    return off;
   }, []);
 
   // Sincroniza entre abas/janelas do mesmo navegador.
@@ -54,12 +76,8 @@ export function useTimer() {
 
   // Alarme liga/desliga conforme o status.
   useEffect(() => {
-    if (state.status === 'finished') {
-      startAlarm();
-      cancelEndNotification();
-    } else {
-      stopAlarm();
-    }
+    if (state.status === 'finished') startAlarm();
+    else stopAlarm();
     return stopAlarm;
   }, [state.status]);
 
@@ -96,40 +114,45 @@ export function useTimer() {
   const start = useCallback(
     (min?: number) => {
       unlockAudio();
+      // 1º gesto do usuário: pede permissão para a notificação fixa.
+      if (notificationPermission() === 'default') {
+        void requestNotifications().then((p) => {
+          if (p === 'granted') syncState(stateRef.current, true);
+        });
+      }
       const m = min !== undefined ? clampMinutes(min) : minutes;
       if (min !== undefined) {
         setMinutesState(m);
         saveMinutes(m);
       }
+      const at = Date.now();
       const dur = m * 60_000;
-      const end = Date.now() + dur;
-      setState({ status: 'running', durationMs: dur, endTime: end, remainingMs: dur });
-      scheduleEndNotification(end);
+      setState({ status: 'running', durationMs: dur, endTime: at + dur, remainingMs: dur, updatedAt: at });
     },
     [minutes],
   );
 
   const pause = useCallback(() => {
-    cancelEndNotification();
+    const at = Date.now();
     setState((s) =>
       s.status === 'running'
-        ? { ...s, status: 'paused', remainingMs: remainingOf(s, Date.now()), endTime: null }
+        ? { ...s, status: 'paused', remainingMs: remainingOf(s, at), endTime: null, updatedAt: at }
         : s,
     );
   }, []);
 
   const resume = useCallback(() => {
     unlockAudio();
-    const s = state;
-    if (s.status !== 'paused') return;
-    const end = Date.now() + s.remainingMs;
-    setState({ ...s, status: 'running', endTime: end });
-    scheduleEndNotification(end);
-  }, [state]);
+    const at = Date.now();
+    setState((s) =>
+      s.status === 'paused'
+        ? { ...s, status: 'running', endTime: at + s.remainingMs, updatedAt: at }
+        : s,
+    );
+  }, []);
 
   /** Reset e "Já bati o ponto / Parar alarme" voltam ao estado inicial. */
   const reset = useCallback(() => {
-    cancelEndNotification();
     stopAlarm();
     setState(idleState(minutes));
   }, [minutes]);

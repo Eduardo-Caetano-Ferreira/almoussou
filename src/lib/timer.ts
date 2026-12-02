@@ -11,6 +11,9 @@ export interface TimerState {
   durationMs: number; // duração configurada
   endTime: number | null; // timestamp absoluto (ms) — só quando running/finished
   remainingMs: number; // usado quando paused
+  // Instante da última mudança. Resolve conflitos entre a página e o Service Worker
+  // (a notificação pode alterar o estado com o app em segundo plano): vence o mais novo.
+  updatedAt: number;
 }
 
 export const STATE_KEY = 'almoco.timer.v1';
@@ -40,9 +43,9 @@ export function loadMinutes(): number {
 }
 export const saveMinutes = (m: number) => safeSet(PREF_KEY, String(m));
 
-export function idleState(minutes: number): TimerState {
+export function idleState(minutes: number, at = Date.now()): TimerState {
   const d = minutes * 60_000;
-  return { status: 'idle', durationMs: d, endTime: null, remainingMs: d };
+  return { status: 'idle', durationMs: d, endTime: null, remainingMs: d, updatedAt: at };
 }
 
 export function parseState(raw: string | null, fallbackMinutes: number): TimerState {
@@ -50,7 +53,7 @@ export function parseState(raw: string | null, fallbackMinutes: number): TimerSt
   try {
     const s = JSON.parse(raw) as TimerState;
     if (!['idle', 'running', 'paused', 'finished'].includes(s.status)) throw 0;
-    return s;
+    return { ...s, updatedAt: s.updatedAt ?? 0 };
   } catch {
     return idleState(fallbackMinutes);
   }
@@ -59,7 +62,8 @@ export function parseState(raw: string | null, fallbackMinutes: number): TimerSt
 /** Se o tempo já passou enquanto o app estava fechado, vira "finished". */
 export function reconcile(s: TimerState, now: number): TimerState {
   if (s.status === 'running' && s.endTime !== null && now >= s.endTime) {
-    return { ...s, status: 'finished', remainingMs: 0 };
+    // updatedAt = endTime: página e SW chegam exatamente ao mesmo valor (sem "ping-pong").
+    return { ...s, status: 'finished', remainingMs: 0, updatedAt: s.endTime };
   }
   return s;
 }
