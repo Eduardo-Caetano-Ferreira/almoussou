@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Pausa do Almoço</string>
+    <string name="title_activity_main">Pausa do Almoço</string>
+    <string name="package_name">com.eduardo.pausaalmoco</string>
+    <string name="custom_url_scheme">com.eduardo.pausaalmoco</string>
+</resources>

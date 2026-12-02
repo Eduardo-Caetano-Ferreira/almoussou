@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTimer } from './hooks/useTimer';
 import { formatClock, formatTime } from './lib/timer';
 import { notificationPermission, requestNotifications, syncState } from './lib/notify';
+import { isAndroid } from './lib/native';
 import InstallGuide from './components/InstallGuide';
 import AutomationPanel from './components/AutomationPanel';
 
@@ -25,7 +26,8 @@ export default function App() {
       if (p.get('autostart') === 'true') {
         const m = Number(p.get('minutes'));
         // Não reinicia se já estiver contando (evita reset ao reabrir o link).
-        if (state.status !== 'running') t.start(m > 0 ? m : undefined);
+        // sem gesto do usuário: o Chrome bloqueia o intent do relógio nativo
+        if (state.status !== 'running') t.start(m > 0 ? m : undefined, false);
       }
       if (p.has('autostart') || p.has('minutes')) {
         window.history.replaceState({}, '', window.location.pathname); // evita re-disparo no reload
@@ -34,7 +36,7 @@ export default function App() {
     // 2) postMessage (bookmarklet/userscript): { type:'ALMOCO_START', minutes }
     const onMsg = (e: MessageEvent) => {
       const d = e.data as { type?: string; minutes?: number } | null;
-      if (d?.type === 'ALMOCO_START') t.start(d.minutes && d.minutes > 0 ? d.minutes : undefined);
+      if (d?.type === 'ALMOCO_START') t.start(d.minutes && d.minutes > 0 ? d.minutes : undefined, false);
     };
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
@@ -160,6 +162,21 @@ export default function App() {
           <button onClick={t.reset} className="w-full rounded-2xl bg-black/15 py-3 text-lg font-bold">
             ↺ Resetar
           </button>
+        )}
+
+        {isAndroid() && (
+          <label className="flex items-start gap-2 rounded-2xl bg-black/15 p-3 text-sm">
+            <input
+              type="checkbox"
+              checked={t.nativeOn}
+              onChange={(e) => t.setNativeOn(e.target.checked)}
+              className="mt-1 h-5 w-5"
+            />
+            <span>
+              <b>Alarme do relógio do Android</b> — toca até desligar, mesmo com a tela apagada ou o app
+              fechado. Criado ao tocar em Iniciar/Retomar.
+            </span>
+          </label>
         )}
 
         <div className="flex justify-center gap-4 pt-1 text-sm font-semibold opacity-80">

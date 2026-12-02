@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 
 interface BIPEvent extends Event {
   prompt: () => Promise<void>;
@@ -46,7 +47,7 @@ export default function InstallGuide() {
     return () => window.removeEventListener('beforeinstallprompt', h);
   }, []);
 
-  if (isStandalone() || hidden) return null;
+  if (isStandalone() || hidden || Capacitor.isNativePlatform()) return null;
 
   const ios = isIOS();
   const android = isAndroid();

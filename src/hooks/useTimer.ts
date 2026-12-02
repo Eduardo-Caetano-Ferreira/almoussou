@@ -13,6 +13,13 @@ import {
   type TimerState,
 } from '../lib/timer';
 import { startAlarm, stopAlarm, unlockAudio } from '../lib/alarm';
+import { isNativeApp, nativeCancel, nativeSchedule } from '../lib/nativeAlarm';
+import {
+  dismissNativeTimer,
+  loadNativePref,
+  saveNativePref,
+  startNativeTimer,
+} from '../lib/native';
 import {
   notificationPermission,
   onSWState,
@@ -74,12 +81,21 @@ export function useTimer() {
     if (next !== state) setState(next);
   }, [now, state]);
 
-  // Alarme liga/desliga conforme o status.
+  // Alarme liga/desliga conforme o status. No APK quem toca é o serviço nativo.
   useEffect(() => {
-    if (state.status === 'finished') startAlarm();
+    if (state.status === 'finished' && !isNativeApp()) startAlarm();
     else stopAlarm();
     return stopAlarm;
   }, [state.status]);
+
+  // APK: agenda o alarme exato no AlarmManager (toca com tela apagada / app fechado).
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    if (state.status === 'running' && state.endTime) nativeSchedule(state.endTime);
+    else if (state.status === 'finished') {
+      // já tocando; permanece até o usuário parar (botão da notificação ou do app)
+    } else nativeCancel(); // idle/paused: cancela agendamento e silencia
+  }, [state.status, state.endTime]);
 
   // Mantém a tela acesa enquanto conta (ajuda muito no iOS/Android).
   useEffect(() => {
@@ -111,8 +127,17 @@ export function useTimer() {
     setState((s) => (s.status === 'idle' ? idleState(v) : s));
   }, []);
 
+  const [nativeOn, setNativeOnState] = useState(loadNativePref);
+  const setNativeOn = useCallback((v: boolean) => {
+    setNativeOnState(v);
+    saveNativePref(v);
+  }, []);
+  const nativeRef = useRef(nativeOn);
+  nativeRef.current = nativeOn;
+
+  // `gesture` = veio de um toque do usuário (só então dá para acionar o relógio nativo).
   const start = useCallback(
-    (min?: number) => {
+    (min?: number, gesture = true) => {
       unlockAudio();
       // 1º gesto do usuário: pede permissão para a notificação fixa.
       if (notificationPermission() === 'default') {
@@ -128,11 +153,13 @@ export function useTimer() {
       const at = Date.now();
       const dur = m * 60_000;
       setState({ status: 'running', durationMs: dur, endTime: at + dur, remainingMs: dur, updatedAt: at });
+      if (gesture && nativeRef.current) startNativeTimer(dur);
     },
     [minutes],
   );
 
   const pause = useCallback(() => {
+    dismissNativeTimer();
     const at = Date.now();
     setState((s) =>
       s.status === 'running'
@@ -144,6 +171,8 @@ export function useTimer() {
   const resume = useCallback(() => {
     unlockAudio();
     const at = Date.now();
+    const cur = stateRef.current;
+    if (cur.status === 'paused' && nativeRef.current) startNativeTimer(cur.remainingMs);
     setState((s) =>
       s.status === 'paused'
         ? { ...s, status: 'running', endTime: at + s.remainingMs, updatedAt: at }
@@ -153,6 +182,7 @@ export function useTimer() {
 
   /** Reset e "Já bati o ponto / Parar alarme" voltam ao estado inicial. */
   const reset = useCallback(() => {
+    dismissNativeTimer();
     stopAlarm();
     setState(idleState(minutes));
   }, [minutes]);
@@ -163,5 +193,8 @@ export function useTimer() {
       ? (state.endTime ?? now)
       : now + remaining; // idle: "se iniciar agora"; paused: "se retomar agora"
 
-  return { state, minutes, remaining, returnAt, setMinutes, start, pause, resume, reset };
+  return {
+    state, minutes, remaining, returnAt, setMinutes, start, pause, resume, reset,
+    nativeOn, setNativeOn,
+  };
 }

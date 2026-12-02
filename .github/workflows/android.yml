@@ -1,0 +1,53 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write # para publicar a Release com o APK
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build web + sync Capacitor
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+
+      - name: Build APK (debug, assinado com a chave debug)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Guardar como artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: pausa-almoco-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publicar na Release "apk-latest" (link fixo para baixar no celular)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk pausa-almoco.apk
+          gh release delete apk-latest --yes --cleanup-tag || true
+          gh release create apk-latest pausa-almoco.apk \
+            --title "APK mais recente" \
+            --notes "Instale em Android (permita 'fontes desconhecidas'). Commit ${{ github.sha }}."

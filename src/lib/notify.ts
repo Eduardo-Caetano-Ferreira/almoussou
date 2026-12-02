@@ -8,9 +8,11 @@
 // iOS: Notification só existe com o app instalado (16.4+) e o Safari NÃO suporta botões
 // de ação nem notificação fixa — lá aparece só o aviso comum.
 
+import { Capacitor } from '@capacitor/core';
 import type { TimerState } from './timer';
 
-export const notificationsSupported = () => 'Notification' in window && 'serviceWorker' in navigator;
+export const notificationsSupported = () =>
+  'Notification' in window && 'serviceWorker' in navigator && !Capacitor.isNativePlatform();
 
 export const notificationPermission = (): NotificationPermission | 'unsupported' =>
   notificationsSupported() ? Notification.permission : 'unsupported';
@@ -47,7 +49,8 @@ export function onSWState(cb: (s: TimerState) => void): () => void {
 }
 
 export function registerServiceWorker() {
-  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+  // No APK o alarme é nativo; o SW só serve ao PWA no navegador.
+  if (!import.meta.env.PROD || !('serviceWorker' in navigator) || Capacitor.isNativePlatform()) return;
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('SW falhou', e));
   });
