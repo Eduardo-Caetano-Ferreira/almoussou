@@ -13,7 +13,14 @@ import {
   type TimerState,
 } from '../lib/timer';
 import { startAlarm, stopAlarm, unlockAudio } from '../lib/alarm';
-import { isNativeApp, nativeCancel, nativeSchedule } from '../lib/nativeAlarm';
+import {
+  isNativeApp,
+  nativeCancel,
+  nativeConsumePending,
+  nativePaused,
+  nativeRing,
+  nativeSchedule,
+} from '../lib/nativeAlarm';
 import {
   dismissNativeTimer,
   loadNativePref,
@@ -88,14 +95,42 @@ export function useTimer() {
     return stopAlarm;
   }, [state.status]);
 
-  // APK: agenda o alarme exato no AlarmManager (toca com tela apagada / app fechado).
+  // APK: alarme exato (AlarmManager) + notificação fixa com contagem ao vivo.
+  const prevStatus = useRef(state.status);
   useEffect(() => {
     if (!isNativeApp()) return;
+    const prev = prevStatus.current;
+    prevStatus.current = state.status;
     if (state.status === 'running' && state.endTime) nativeSchedule(state.endTime);
+    else if (state.status === 'paused') nativePaused(state.remainingMs);
     else if (state.status === 'finished') {
-      // já tocando; permanece até o usuário parar (botão da notificação ou do app)
-    } else nativeCancel(); // idle/paused: cancela agendamento e silencia
-  }, [state.status, state.endTime]);
+      // Fim visto com o app aberto: garante o toque (o serviço ignora disparo duplicado).
+      if (prev === 'running') nativeRing();
+      // Se abriu o app com o tempo já esgotado, o alarme nativo já tocou/foi parado: não repete.
+    } else nativeCancel(); // idle: remove notificação e silencia
+  }, [state.status, state.endTime, state.remainingMs]);
+
+  // Botões das notificações nativas (Parar alarme / Resetar) usados com o app em segundo plano.
+  const minutesRef = useRef(minutes);
+  minutesRef.current = minutes;
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    const check = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const action = await nativeConsumePending();
+      if (action) {
+        stopAlarm();
+        setState(idleState(minutesRef.current));
+      }
+    };
+    void check();
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    return () => {
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('focus', check);
+    };
+  }, []);
 
   // Mantém a tela acesa enquanto conta (ajuda muito no iOS/Android).
   useEffect(() => {

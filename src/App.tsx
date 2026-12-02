@@ -3,6 +3,7 @@ import { useTimer } from './hooks/useTimer';
 import { formatClock, formatTime } from './lib/timer';
 import { notificationPermission, requestNotifications, syncState } from './lib/notify';
 import { isAndroid } from './lib/native';
+import { isNativeApp, nativeSchedule } from './lib/nativeAlarm';
 import InstallGuide from './components/InstallGuide';
 import AutomationPanel from './components/AutomationPanel';
 
@@ -161,6 +162,15 @@ export default function App() {
         {(state.status === 'running' || state.status === 'paused') && (
           <button onClick={t.reset} className="w-full rounded-2xl bg-black/15 py-3 text-lg font-bold">
             ↺ Resetar
+          </button>
+        )}
+
+        {isNativeApp() && (
+          <button
+            onClick={() => nativeSchedule(Date.now() + 10_000)}
+            className="w-full rounded-2xl bg-black/15 py-3 text-base font-bold"
+          >
+            🔔 Testar alarme (10 s) — bloqueie a tela
           </button>
         )}
 

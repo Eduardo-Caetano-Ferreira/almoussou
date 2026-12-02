@@ -30,7 +30,21 @@ jobs:
           npm run build
           npx cap sync android
 
-      - name: Build APK (debug, assinado com a chave debug)
+      # Opcional: segredos ANDROID_KEYSTORE_BASE64 e ANDROID_KEYSTORE_PASSWORD dão uma assinatura
+      # estável (APK novo instala por cima do antigo). Sem eles, usa a chave debug do runner.
+      - name: Chave de assinatura estável (se configurada)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/pausa.p12"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/pausa.p12" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+          else
+            echo "Sem chave estável configurada: usando a chave debug do runner."
+          fi
+
+      - name: Build APK (debug)
         working-directory: android
         run: |
           chmod +x gradlew
