@@ -1,0 +1,32 @@
+@import 'tailwindcss';
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: #0f172a;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Vermelho pulsante ao zerar */
+@keyframes alarm-flash {
+  0%,
+  100% {
+    background-color: #b91c1c;
+  }
+  50% {
+    background-color: #ef4444;
+  }
+}
+.alarm-flash {
+  animation: alarm-flash 0.8s ease-in-out infinite;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
